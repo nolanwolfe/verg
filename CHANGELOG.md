@@ -5,6 +5,16 @@ when the change was written, not necessarily released.
 
 ## [Unreleased] — after build 49 (audit fixes, CI, growth features)
 
+### Fixed — Xcode Cloud archive failed inside RevenueCat
+
+The Xcode Cloud "Verg | Default" archive failed on `main` and on this branch
+with four errors in RevenueCat's own source (purchases-ios 5.55.1,
+`PaywallColor.swift` and `CustomerCenterConfigData.swift`: "Invalid
+redeclaration of synthesized memberwise init" and "Ambiguous use of init").
+The newer compiler rejects the memberwise initializer that 5.55.1 relied on;
+5.109.0 declares it explicitly. `Package.resolved` now pins 5.109.0, within
+the existing up-to-next-major 5.x requirement.
+
 ### Fixed — the paywall sometimes forgot which page you tapped
 
 Tapping a locked page should open the paywall with "October 26 is still
