@@ -991,7 +991,11 @@ final class VergUIFlowTests: XCTestCase {
         entry.tap(); entry.typeText("9999")
         settle()
 
-        XCTAssertTrue(app.staticTexts["Wrong code."].exists,
+        // Waited for, not checked once: the line is inserted with an animated
+        // opacity transition, and a single `.exists` straight after the
+        // fourth digit raced it on a slow CI runner while the gate itself
+        // held (the "Verg is locked" check below passed in that run).
+        XCTAssertTrue(app.staticTexts["Wrong code."].waitForExistence(timeout: 3),
                       "A wrong code was not rejected")
         // Still locked is the invariant. Not `staticTexts["Settings"]` —
         // that matches the tab bar's own button label, so it is present
