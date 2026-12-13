@@ -194,15 +194,13 @@ final class TimerViewModel: ObservableObject {
         audioService.setSoundEnabled(true)
     }
 
-    /// Start looping ambience if the option is on and the user is Pro.
+    /// Start looping ambience if the option is on. Free for everyone.
     /// Always called on the main thread (view-driven).
     private func startAmbienceIfEnabled() {
         guard storageService.settings.ambientSoundEnabled,
               let sound = AudioService.AmbientSound(rawValue: storageService.settings.ambientSoundID) else {
             return
         }
-        let isPremium = MainActor.assumeIsolated { SessionGatingService.shared.isPremium }
-        guard isPremium else { return }
         audioService.startAmbience(sound)
     }
 

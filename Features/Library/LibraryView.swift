@@ -210,10 +210,12 @@ struct LibraryView: View {
                 spacing: 10
             ) {
                 lockable("Time Reclaimed", formattedDuration(minutes: viewModel.timeReclaimed.allTimeMinutes), "instead of scrolling")
-                lockable("Total Pages", "\(viewModel.totalSessions)", "all time")
+                // Free: the count of pages you've kept is the reason to keep
+                // them, so it is never the thing hidden.
+                StatTile(title: "Total Pages", value: "\(viewModel.totalSessions)", caption: "all time", locked: false)
                 StatTile(title: "Days Lit", value: "\(viewModel.daysLit)", caption: longestCaption, locked: false)
                 lockable("Longest Run", "\(viewModel.longestDaysLit)", viewModel.longestDaysLit == 1 ? "day" : "days")
-                lockable("This Week", formattedDuration(minutes: viewModel.timeReclaimed.weekMinutes), weekDeltaCaption)
+                StatTile(title: "This Week", value: formattedDuration(minutes: viewModel.timeReclaimed.weekMinutes), caption: weekDeltaCaption, locked: false)
                 lockable("Avg Session", formattedDuration(minutes: averageSessionMinutes), "per sitting")
                 lockable("Pages This Month", "\(pagesThisMonth)", currentMonthName)
                 lockable("Best Day", bestDayCount > 0 ? "\(bestDayCount)" : "—", bestDayCount > 0 ? "pages in one day" : "no pages yet")
@@ -238,10 +240,6 @@ struct LibraryView: View {
     }
 
     private var weekDeltaCaption: String {
-        // The tile redacts its value behind The Golden Age; the caption must
-        // not then hand the same information over. "-9 min vs last week" is
-        // the comparison the locked number exists to give.
-        guard !isStatsLocked else { return "vs last week" }
         let summary = viewModel.timeReclaimed
         if summary.lastWeekSeconds == 0 && summary.weekSeconds == 0 { return "no pages yet" }
         let delta = summary.weekDeltaMinutes

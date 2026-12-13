@@ -98,7 +98,8 @@ struct HomeView: View {
         .sheet(isPresented: $showAmbiencePicker) {
             AmbiencePickerSheet(
                 storageService: storageService,
-                isPremium: gatingService.isPremium,
+                // Ambience is part of the ritual, free for everyone.
+                isPremium: true,
                 onPaywall: {
                     showAmbiencePicker = false
                     showPaywall = true
@@ -110,12 +111,10 @@ struct HomeView: View {
             DurationPickerSheet(
                 currentDuration: storageService.settings.timerDuration,
                 onSelect: { duration in
-                    guard duration == AppSettings.defaultTimerDuration || gatingService.isPremium else {
-                        showDurationPicker = false
-                        showPaywall = true
-                        return
-                    }
+                    // Any length is free — the timer is the ritual, and
+                    // the ritual is never what's sold.
                     storageService.setTimerDuration(duration)
+                    ReminderService.reschedule(storage: storageService)
                     showDurationPicker = false
                 },
                 onDone: { showDurationPicker = false }
@@ -195,10 +194,7 @@ struct HomeView: View {
                 guard granted else { return }
                 storageService.setNotificationTime(time)
                 storageService.setNotificationsEnabled(true)
-                SettingsViewModel.scheduleDailyReminder(
-                    at: time,
-                    sessionLength: storageService.settings.timerDuration
-                )
+                ReminderService.reschedule(storage: storageService)
             }
         }
     }
@@ -414,8 +410,8 @@ struct HomeView: View {
 /// pill's word half. Writes through StorageService directly so the choice
 /// is live everywhere — the Settings row reads the same settings.
 ///
-/// Gated like Settings: free users see the list but choosing a sound asks
-/// for The Ascent. "Off" is always allowed.
+/// Free for everyone since 2.2 build 49; `isPremium`/`onPaywall` are kept
+/// so the sheet can be gated again without reshaping its callers.
 struct AmbiencePickerSheet: View {
     @ObservedObject var storageService: StorageService
     let isPremium: Bool

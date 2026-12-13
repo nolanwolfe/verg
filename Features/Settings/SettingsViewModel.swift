@@ -105,19 +105,25 @@ final class SettingsViewModel: ObservableObject {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
 
-        #if DEBUG
-        let isAppStoreBuild = false
-        #elseif targetEnvironment(simulator)
-        let isAppStoreBuild = false
-        #else
-        let isAppStoreBuild = Bundle.main.appStoreReceiptURL?.lastPathComponent != "sandboxReceipt"
-        #endif
         guard !isAppStoreBuild else { return "Version \(version)" }
 
         // Zero-padded to three so builds sort and read as one number:
         // 2.2.043, then 2.2.044. Anything non-numeric passes through.
         let padded = Int(build).map { String(format: "%03d", $0) } ?? build
         return "Version \(version).\(padded)"
+    }
+    /// Split out from `appVersion` so the compiler doesn't fold the DEBUG
+    /// and simulator branches' literal `false` across the guard above and
+    /// flag its early-return as dead code — it's only unreachable in those
+    /// two configs, genuinely reachable in a real App Store build.
+    private var isAppStoreBuild: Bool {
+        #if DEBUG
+        return false
+        #elseif targetEnvironment(simulator)
+        return false
+        #else
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent != "sandboxReceipt"
+        #endif
     }
 
     // MARK: - Initialization
@@ -201,6 +207,10 @@ final class SettingsViewModel: ObservableObject {
             .dropFirst()
             .sink { [weak self] duration in
                 self?.storageService.setTimerDuration(duration)
+                // The reminder names the timer length.
+                if self?.notificationsEnabled == true {
+                    self?.scheduleNotification()
+                }
             }
             .store(in: &cancellables)
 
@@ -231,9 +241,10 @@ final class SettingsViewModel: ObservableObject {
             .sink { [weak self] time in
                 self?.storageService.setNotificationTime(time)
                 if self?.notificationsEnabled == true {
-                    // Pass the new value: `@Published` emits in willSet, so
-                    // `notificationTime` still holds the *old* time here.
-                    self?.scheduleNotification(at: time)
+                    // Saved to storage first, on the line above: `@Published`
+                    // emits in willSet, so the property still holds the old
+                    // time here, and ReminderService reads storage.
+                    self?.scheduleNotification()
                 }
             }
             .store(in: &cancellables)
@@ -330,12 +341,7 @@ final class SettingsViewModel: ObservableObject {
 
     // MARK: - Actions
     func setDuration(_ duration: TimeInterval) {
-        let isPremium = MainActor.assumeIsolated { SessionGatingService.shared.isPremium }
-        guard duration == AppSettings.defaultTimerDuration || isPremium else {
-            showDurationPicker = false
-            showPaywall = true
-            return
-        }
+        // Any length is free — see SessionGatingService.
         timerDuration = duration
         showDurationPicker = false
     }
@@ -352,12 +358,13 @@ final class SettingsViewModel: ObservableObject {
 
     // MARK: - Notifications
     private func handleNotificationToggle(_ enabled: Bool) {
+        // Saved first: ReminderService reads the setting from storage.
+        storageService.setNotificationsEnabled(enabled)
         if enabled {
             requestNotificationPermission()
         } else {
             cancelNotifications()
         }
-        storageService.setNotificationsEnabled(enabled)
     }
 
     private func requestNotificationPermission() {
@@ -372,49 +379,16 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
-    private static let dailyReminderID = "verg.daily.reminder"
     private static let weeklySummaryID = "verg.weekly.summary"
 
-    /// - Parameter time: the reminder time to use. Callers inside a
-    ///   `$notificationTime` sink must pass the emitted value, because the
-    ///   property has not been updated yet when the sink runs.
-    private func scheduleNotification(at time: Date? = nil) {
-        Self.scheduleDailyReminder(at: time ?? notificationTime, sessionLength: timerDuration)
-    }
-
-    /// The one place the daily reminder is built, shared by Settings and the
-    /// "Same time tomorrow" offer after a saved page.
-    static func scheduleDailyReminder(at time: Date, sessionLength timerDuration: TimeInterval) {
-        let center = UNUserNotificationCenter.current()
-
-        // Remove only this notification's prior schedule — the weekly
-        // summary is a separate identifier and shouldn't be touched here.
-        center.removePendingNotificationRequests(withIdentifiers: [Self.dailyReminderID])
-
-        // Create content
-        let content = UNMutableNotificationContent()
-        content.title = "Begin Writing"
-        let mins = Int(timerDuration / 60)
-        let durationLabel = mins > 0 ? "\(mins) minutes" : "\(Int(timerDuration)) seconds"
-        content.body = "Take \(durationLabel) to write."
-        content.sound = .default
-
-        // Create trigger for daily notification
-        let dateComponents = Calendar.current.dateComponents([.hour, .minute], from: time)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: true)
-
-        // Create request
-        let request = UNNotificationRequest(
-            identifier: Self.dailyReminderID,
-            content: content,
-            trigger: trigger
-        )
-
-        center.add(request)
+    /// See `ReminderService`: two weeks of one-shot reminders that skip days
+    /// already written, rebuilt on every foreground and after every page.
+    private func scheduleNotification() {
+        ReminderService.reschedule(storage: storageService)
     }
 
     private func cancelNotifications() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.dailyReminderID])
+        ReminderService.reschedule(storage: storageService)
     }
 
     // MARK: - Weekly Summary Notification

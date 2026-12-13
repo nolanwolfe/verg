@@ -71,7 +71,13 @@ struct UserStats: Codable, Equatable {
 
         // Only update the candle once per day
         if !hasWrittenToday {
-            if wroteYesterday || lastSessionDate == nil || gapSinceLastSessionIsRelit() {
+            // A relit yesterday carries the run exactly like a written one —
+            // that is the whole point of a relight. Without this, a
+            // subscriber's bridged day was honoured on launch and then
+            // thrown away the moment they wrote again: the gap from
+            // `lastSessionDate` reset the run to 1.
+            let relitYesterday = relitDates.contains { Calendar.current.isDateInYesterday($0) }
+            if wroteYesterday || (relitYesterday && daysLit > 0) || lastSessionDate == nil {
                 // Continue the candle or light a new one
                 daysLit += 1
             } else {
@@ -88,25 +94,22 @@ struct UserStats: Codable, Equatable {
         lastSessionDate = Date()
     }
 
-    /// Whether every day between the last session and today was bridged by
-    /// a relight.
-    ///
-    /// Without this a relight only lasted until the next page: the relight
-    /// kept the count on screen, but writing the day after it fell through
-    /// to "candle went out" because the last *written* day was two days ago,
-    /// and the count dropped to 1. The relit day itself still does not add
-    /// to the count; it only lets the next written day continue it.
-    func gapSinceLastSessionIsRelit(today: Date = Date(), calendar: Calendar = .current) -> Bool {
-        guard let lastSessionDate else { return false }
-        let todayDay = calendar.startOfDay(for: today)
-        guard var cursor = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: lastSessionDate)),
-              cursor < todayDay else { return false }
-        while cursor < todayDay {
-            guard CandleRelight.isRelit(cursor, relitDates: relitDates, calendar: calendar) else { return false }
-            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { return false }
-            cursor = next
+    /// Take back the candle a page lit today, after the last of today's
+    /// pages is deleted. Today's page added exactly one to the run (or
+    /// started it at 1), so the run steps back by one — a 31-day candle
+    /// becomes 30 and stays lit for the rest of today, rather than the
+    /// whole run being wiped. `lastSessionDate` rolls back to the newest
+    /// remaining page so writing again today counts as today's page.
+    mutating func undoToday(newestRemainingPage: Date?) {
+        guard hasWrittenToday else { return }
+        let hadRunBeforeToday = daysLit > 1
+        daysLit = max(daysLit - 1, 0)
+        lastSessionDate = newestRemainingPage
+        // A first-ever page deleted the same day: there's no history, so
+        // the copy must read "Light your candle.", not "went out".
+        if newestRemainingPage == nil && !hadRunBeforeToday {
+            longestDaysLit = 0
         }
-        return true
     }
 
     /// Formatted "days lit" text

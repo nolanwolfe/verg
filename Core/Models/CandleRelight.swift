@@ -39,10 +39,9 @@ enum CandleRelight {
         var cursor = calendar.date(byAdding: .day, value: 1, to: lastDay) ?? todayDay
 
         while cursor < todayDay {
-            // Already relit by an earlier evaluation of this same gap. The
-            // gap is walked again on every refresh until the user writes, so
-            // without this the same day was appended once per refresh.
-            if isRelit(cursor, relitDates: relitDates, calendar: calendar) {
+            // Already bridged on an earlier launch today — don't spend (or
+            // re-append) a second relight for the same day.
+            if relitDates.contains(where: { calendar.isDate($0, inSameDayAs: cursor) }) {
                 guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
                 cursor = next
                 continue

@@ -65,9 +65,12 @@ final class StatsViewModel: ObservableObject {
             .map { $0.daysLit }
             .assign(to: &$daysLit)
 
-        storageService.$stats
+        // Pages actually in the journal, not `stats.totalSessions` — that
+        // counter only ever goes up (it drives milestones), so after any
+        // delete "Total Pages" disagreed with the pages on screen.
+        storageService.$sessions
             .receive(on: DispatchQueue.main)
-            .map { $0.totalSessions }
+            .map { $0.count }
             .assign(to: &$totalSessions)
 
         storageService.$stats
@@ -84,7 +87,7 @@ final class StatsViewModel: ObservableObject {
         let stats = storageService.getStats()
         daysLit = stats.daysLit
         longestDaysLit = stats.longestDaysLit
-        totalSessions = stats.totalSessions
+        totalSessions = sessions.count
         datesWithSessions = storageService.getDatesWithSessions()
         sessionCountsByDate = storageService.getSessionCountsByDate()
         relitDates = Set(storageService.stats.relitDates)
