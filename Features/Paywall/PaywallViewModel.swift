@@ -57,7 +57,9 @@ final class PaywallViewModel: ObservableObject {
         // in build 49 — listing them here would sell what everyone has.
         Feature(icon: "books.vertical", text: "Every page kept open, not only this week's."),
         Feature(icon: "doc.text", text: "Insights that show how you write, year by year."),
-        Feature(icon: "flame", text: "One relight a week. A missed day won't put the candle out.")
+        Feature(icon: "flame", text: "One relight a week. A missed day won't put the candle out."),
+        // The eighty built-in questions are free; your own are not.
+        Feature(icon: "text.quote", text: "Your own questions, kept in folders.")
     ]
 
     // MARK: - Dependencies

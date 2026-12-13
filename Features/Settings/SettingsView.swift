@@ -80,6 +80,7 @@ struct SettingsView: View {
         .sheet(isPresented: $showPromptLibrary) {
             PromptLibraryView()
                 .environmentObject(storageService)
+                .environmentObject(PurchaseService.shared)
         }
         .alert("Restore Purchases", isPresented: $viewModel.showRestoreAlert) {
             Button("OK", role: .cancel) { }
@@ -356,12 +357,9 @@ struct SettingsView: View {
                 title: "The Oracle",
                 action: {
                     AudioService.shared.playUITick()
-                    // The Oracle is included with The Golden Age.
-                    if isPremium {
-                        showPromptLibrary = true
-                    } else {
-                        viewModel.showPaywall = true
-                    }
+                    // Opens for everyone: questions already written stay
+                    // usable. Writing new ones is gated inside the library.
+                    showPromptLibrary = true
                 }
             )
 

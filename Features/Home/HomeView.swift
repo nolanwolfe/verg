@@ -266,12 +266,9 @@ struct HomeView: View {
         // starting — am I writing to my own words or the app's — was the one
         // thing it wouldn't tell you.
         pill(icon: "text.quote", title: scriptState) {
-            // The Oracle is included with The Golden Age.
-            if gatingService.isPremium {
-                showPromptSheet = true
-            } else {
-                showPaywall = true
-            }
+            // Drawing from the built-in questions is free; writing your own
+            // is The Golden Age, gated inside the Oracle (PromptLibraryView).
+            showPromptSheet = true
         }
         // Identified, because "No script" is also the label of a button
         // inside the Oracle sheet this pill opens — matching on the text

@@ -107,13 +107,15 @@ pictures. The bar now has a frosted-paper body (80% paper over the
 material) and unselected tabs use `secondaryText`. Dark mode is unchanged
 apart from the slightly brighter unselected grey.
 
-### Changed — the Oracle is included with The Golden Age
+### Changed — your own questions are part of The Golden Age
 
-The paywall and App Store copy already listed "the questions" as part of The
-Golden Age, but nothing gated them. Now the Write tab's Oracle pill and
-Settings → The Oracle open the paywall for a free writer. The UI tests that
-exercise the Oracle launch with `-VergPremium` (DEBUG only), and
-`testOracleIsGoldenAgeForFreeWriters` checks the gate.
+The Oracle is free: anyone can open it and draw from the eighty built-in
+questions. Writing your own questions and folders (New question, New folder
+in Your questions) shows a free writer the paywall instead. Questions written
+before this stay readable, selectable and editable. The paywall gains a
+fourth line: "Your own questions, kept in folders." The UI tests for the
+built-in Oracle run as a free writer, and
+`testOwnQuestionsAreGoldenAgeForFreeWriters` checks the gate.
 
 ### Added — ONTHEVERG gives thirty days of The Golden Age
 

@@ -48,8 +48,8 @@ final class VergUIFlowTests: XCTestCase {
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-VergUITest", "-VergAppearance", appearance]
-        // The Oracle is a Golden Age feature; tests of how it behaves run
-        // as a subscriber. DEBUG-only flag, see StorageService.
+        // Writing your own questions is a Golden Age feature; tests that
+        // create them run as a subscriber. DEBUG-only flag, see StorageService.
         if premium { app.launchArguments.append("-VergPremium") }
         if seeded { app.launchArguments.append("-VergSeedData") }
         if onboarding { app.launchArguments.append("-VergOnboarding") }
@@ -316,31 +316,36 @@ final class VergUIFlowTests: XCTestCase {
 
     // MARK: - The Oracle sheet
 
-    /// The Oracle is included with The Golden Age: a free writer tapping
-    /// the pill is shown the offer, not the sheet.
-    func testOracleIsGoldenAgeForFreeWriters() {
+    /// Drawing from the built-in questions is free (the Oracle tests below
+    /// run as a free writer); writing your own is The Golden Age. Asking for
+    /// a new question of their own shows a free writer the offer instead.
+    func testOwnQuestionsAreGoldenAgeForFreeWriters() {
         let app = launch(appearance: "light")
-        open(app, tab: "write")
+        open(app, tab: "settings")
 
-        let pill = app.buttons["write.scriptPill"]
-        XCTAssertTrue(pill.waitForExistence(timeout: 5), "Write has no script pill")
-        pill.tap()
-        settle()
+        let oracle = app.buttons["settings.The Oracle"]
+        XCTAssertTrue(oracle.waitForExistence(timeout: 5), "Settings has no Oracle row")
+        oracle.tap()
 
-        // Found by its button, as the locked-page test does: the paywall's
-        // heading is a sentence, not the bare phrase.
+        let add = app.buttons["Add"].exists ? app.buttons["Add"] : app.buttons.matching(identifier: "plus").firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "Your questions has no add button")
+        tapToolbarButton(add)
+        let newQuestion = app.buttons["New question"]
+        XCTAssertTrue(newQuestion.waitForExistence(timeout: 3), "The add menu has no New question")
+        newQuestion.tap()
+
         let cta = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH 'Enter The Golden Age'")
         ).firstMatch
         XCTAssertTrue(cta.waitForExistence(timeout: 5),
-                      "A free writer was not shown The Golden Age")
-        XCTAssertFalse(app.navigationBars["The Oracle"].exists,
-                       "The Oracle opened for a free writer")
-        shoot(app, "oracle-paywall")
+                      "A free writer was not shown The Golden Age for a question of their own")
+        XCTAssertFalse(app.textFields.firstMatch.exists,
+                       "The question editor opened for a free writer")
+        shoot(app, "own-question-paywall")
     }
 
     func testOracleSheetOpensFromWrite() {
-        let app = launch(appearance: "light", premium: true)
+        let app = launch(appearance: "light")
         XCTAssertTrue(tab(app, "write").waitForExistence(timeout: 10))
         open(app, tab: "write")
 
@@ -765,7 +770,7 @@ final class VergUIFlowTests: XCTestCase {
     /// session's script, so backing out of the sheet still changed it and
     /// there was no moment where you committed — the bug this guards.
     func testDrawingWithoutConfirmingDoesNotChangeTheScript() {
-        let app = launch(appearance: "light", premium: true)
+        let app = launch(appearance: "light")
         open(app, tab: "write")
 
         let pill = app.buttons["write.scriptPill"]
@@ -788,7 +793,7 @@ final class VergUIFlowTests: XCTestCase {
 
     /// …and Select Guidance is what commits it.
     func testSelectGuidanceCommitsTheDrawnScript() {
-        let app = launch(appearance: "light", premium: true)
+        let app = launch(appearance: "light")
         open(app, tab: "write")
 
         app.buttons["write.scriptPill"].tap()
@@ -819,7 +824,7 @@ final class VergUIFlowTests: XCTestCase {
     /// the saved page as metadata and never rendered, so the one moment it
     /// exists for was the one moment you couldn't see it.
     func testTheScriptIsShownOnTheTimer() {
-        let app = launch(appearance: "light", premium: true)
+        let app = launch(appearance: "light")
         open(app, tab: "write")
 
         app.buttons["write.scriptPill"].tap()
