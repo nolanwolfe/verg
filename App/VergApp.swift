@@ -48,6 +48,13 @@ struct VergApp: App {
             ContentView()
                 .environmentObject(storageService)
                 .environmentObject(purchaseService)
+                // Left open across midnight (a session that runs late, a phone on
+                // the desk): scenePhase never changes, so the day has to be noticed
+                // on its own.
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+                    CandleService.shared.refreshDaysLit()
+                    ReminderService.reschedule()
+                }
                 // Appearance is resolved in ContentView, which knows which
                 // tab is on screen — the candle tabs are dark whatever the
                 // setting says, and that has to reach the window so the
@@ -66,6 +73,11 @@ struct VergApp: App {
                 // does not come back on its own; without this, ambience is
                 // silent for the rest of the process after one trip out.
                 AudioService.shared.reactivateSession()
+                // Back after midnight, or after days away: the candle has to
+                // re-evaluate before anything reads it, or Home keeps
+                // yesterday's "written today" and the calendar misses the gap.
+                CandleService.shared.refreshDaysLit()
+                ReminderService.reschedule()
             case .background:
                 // `.background` only. `.inactive` also fires for a pulled-down
                 // Control Center, a notification banner, or a glance at the

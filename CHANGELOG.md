@@ -3,6 +3,36 @@
 All notable changes to Verg are logged here as they're made. Dates are
 when the change was written, not necessarily released.
 
+## 2.2 build 49 — free ritual, paid archive; long-term-use fixes (2026-12-13)
+
+### Changed — the ritual is free
+- Any timer length, ambience, and the in-session ambience/mute controls are free
+  for everyone. "This Week" and "Total Pages" stats tiles are free.
+- The Golden Age now sells only what it holds: every page past the rolling 7-day
+  window, full insights, and one relight a week. Paywall feature list rewritten
+  to match.
+- Local StoreKit prices set to $5.00/month and $60.00/year (3-day trial on yearly).
+
+### Fixed — long-term use
+- **Relights were thrown away.** A relit day kept the candle on launch, but the
+  next page reset the run to 1 because `recordSession` only looked at the last
+  *written* day. A relit yesterday now carries the run.
+- **Deleting today's page wiped the whole run** (uncommitted build-48 change).
+  It now steps the run back one day; writing again today restores it.
+- **A relight could be spent twice for one day** when the app was opened more
+  than once — re-evaluation re-appended the same date.
+- **Candle never re-evaluated on return.** Coming back after midnight (or after
+  days away) left Home showing yesterday's state until the tab was re-entered.
+  Now refreshed on every foreground and on the system day-change.
+- **Daily reminder fired on days already written**, froze the timer length from
+  the day it was set, and was never re-armed. Replaced by `ReminderService`: 14
+  one-shot reminders, rebuilt on foreground and after every page, skipping days
+  already written, naming the run only when it's certainly true.
+- **Total Pages disagreed with the journal** after any delete (it read the
+  ever-increasing milestone counter). Now counts pages actually kept.
+- **Journal lag on large archives:** grid thumbnails are cached on disk
+  (Caches/Thumbnails), so a cold launch no longer re-decodes every 2048px page.
+
 ## [Unreleased] — build 19 (Library redesign, book customization, tab bar)
 
 ### Changed — the page format is 3:4, and photos are no longer cropped on save

@@ -152,15 +152,11 @@ struct SettingsView: View {
             SettingsRow(
                 icon: "music.note",
                 iconColor: .blue,
-                title: isPremium ? "Ambience" : "Ambience 🔒",
+                title: "Ambience",
                 value: viewModel.ambienceLabel,
                 action: {
                     AudioService.shared.playUITick()
-                    if isPremium {
-                        viewModel.showAmbiencePicker = true
-                    } else {
-                        viewModel.showPaywall = true
-                    }
+                    viewModel.showAmbiencePicker = true
                 }
             )
 

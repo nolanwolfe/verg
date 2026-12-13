@@ -39,6 +39,13 @@ enum CandleRelight {
         var cursor = calendar.date(byAdding: .day, value: 1, to: lastDay) ?? todayDay
 
         while cursor < todayDay {
+            // Already bridged on an earlier launch today — don't spend (or
+            // re-append) a second relight for the same day.
+            if relitDates.contains(where: { calendar.isDate($0, inSameDayAs: cursor) }) {
+                guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+                cursor = next
+                continue
+            }
             if isPremium, isRelightAvailable(asOf: cursor, relitDates: relitDates, calendar: calendar) {
                 relitDates.append(cursor)
                 guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }

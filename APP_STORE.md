@@ -228,7 +228,7 @@ over:** 80 built-in scripts (`WritingPrompt.builtInTexts`), 21 cover colours
 (`BookCoverView.palette`), 11 ambient tracks (`AudioService.AmbientSound`),
 5/10/15-minute presets plus custom, a 7-day free window
 (`SessionGatingService.freeArchiveWindowDays`), one relight per rolling 7 days
-(`CandleRelight`), $7.99/month and $59.99/year with 3 days free
+(`CandleRelight`), $5.00/month and $60.00/year with 3 days free
 (`VergProducts.storekit`).
 
 **The prices come from the StoreKit configuration, which is not the store.**

@@ -271,7 +271,7 @@ struct TimerView: View {
             Button(action: handleAmbienceTap) {
                 Image(systemName: "music.note")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(Theme.Colors.primaryText.opacity(gatingService.isPremium ? 1 : 0.4))
+                    .foregroundColor(Theme.Colors.primaryText)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(Theme.Colors.adaptive(light: "FFFFFFA6", dark: "00000066")))
             }
@@ -289,7 +289,7 @@ struct TimerView: View {
             Button(action: handleMuteTap) {
                 Image(systemName: viewModel.ambientSoundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(Theme.Colors.primaryText.opacity(gatingService.isPremium ? 1 : 0.4))
+                    .foregroundColor(Theme.Colors.primaryText)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(Theme.Colors.adaptive(light: "FFFFFFA6", dark: "00000066")))
             }
@@ -298,20 +298,12 @@ struct TimerView: View {
     }
 
     private func handleAmbienceTap() {
-        if gatingService.isPremium {
-            AudioService.shared.playImpact(.light)
-            showAmbiencePicker = true
-        } else {
-            showPaywall = true
-        }
+        AudioService.shared.playImpact(.light)
+        showAmbiencePicker = true
     }
 
     private func handleMuteTap() {
-        if gatingService.isPremium {
-            viewModel.toggleAmbienceMuted()
-        } else {
-            showPaywall = true
-        }
+        viewModel.toggleAmbienceMuted()
     }
 
     // MARK: - Ambience Picker Sheet

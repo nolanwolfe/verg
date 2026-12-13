@@ -454,6 +454,8 @@ final class StorageService: ObservableObject {
 
         stats.recordSession()
         saveStats()
+        // Tonight's reminder is for a page that now exists.
+        ReminderService.reschedule(storage: self)
 
         return session
     }
@@ -481,12 +483,26 @@ final class StorageService: ObservableObject {
         let session = sessions[index]
         imageCache.removeObject(forKey: session.imagePath as NSString)
         thumbnailCache.removeObject(forKey: "\(session.imagePath)_thumb_200" as NSString)
+        if let thumbURL = thumbnailFileURL(for: session.imagePath, size: 200) {
+            try? fileManager.removeItem(at: thumbURL)
+        }
 
         let imageURL = imagesDirectory.appendingPathComponent(session.imagePath)
         try? fileManager.removeItem(at: imageURL)
 
         sessions.remove(at: index)
         saveSessions()
+
+        // Only the last of today's pages lit today's candle. Deleting it
+        // steps the run back one day (see `UserStats.undoToday`); deleting
+        // one of several pages from today, or any older page, leaves the
+        // candle alone.
+        if Calendar.current.isDateInToday(session.date),
+           !sessions.contains(where: { Calendar.current.isDateInToday($0.date) }) {
+            stats.undoToday(newestRemainingPage: sessions.map(\.date).max())
+            saveStats()
+            ReminderService.reschedule(storage: self)
+        }
 
         // Strip the id from any book referencing it
         var booksChanged = false
@@ -582,6 +598,19 @@ final class StorageService: ObservableObject {
         return thumbnail
     }
 
+    /// Where a page's grid thumbnail is kept between launches. Caches, not
+    /// Documents: the system may purge it under storage pressure and it is
+    /// rebuilt on demand, and it never lands in a backup.
+    private func thumbnailFileURL(for imagePath: String, size: CGFloat) -> URL? {
+        guard let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let dir = caches.appendingPathComponent("Thumbnails", isDirectory: true)
+        if !fileManager.fileExists(atPath: dir.path) {
+            try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        let base = (imagePath as NSString).deletingPathExtension
+        return dir.appendingPathComponent("\(base)_\(Int(size)).jpg")
+    }
+
     /// Synchronous cache-only thumbnail lookup — never touches disk, safe on
     /// the main thread. Lets grid cells and the fullscreen viewer show an
     /// already-decoded thumbnail instantly instead of flashing a placeholder.
@@ -645,15 +674,30 @@ final class StorageService: ObservableObject {
         let key = "\(session.imagePath)_thumb_\(Int(size))" as NSString
         if let cached = thumbnailCache.object(forKey: key) { return cached }
         let url = imagesDirectory.appendingPathComponent(session.imagePath)
+        let diskURL = thumbnailFileURL(for: session.imagePath, size: size)
         let scale = displayScale
 
         let thumbnail: UIImage? = await withCheckedContinuation { continuation in
             imageIOQueue.async {
-                continuation.resume(returning: Self.downsample(
+                // Disk first. Every cold launch used to re-decode each
+                // visible 2048px page just to draw a 200pt cell — on a
+                // 250+ page journal that was most of the scroll lag. A
+                // small JPEG written once makes the next launch a cheap read.
+                if let diskURL,
+                   let data = try? Data(contentsOf: diskURL),
+                   let cached = UIImage(data: data, scale: scale)?.preparingForDisplay() {
+                    continuation.resume(returning: cached)
+                    return
+                }
+                let made = Self.downsample(
                     imageAt: url,
                     to: CGSize(width: size, height: size),
                     scale: scale
-                ))
+                )
+                if let made, let diskURL, let data = made.jpegData(compressionQuality: 0.85) {
+                    try? data.write(to: diskURL, options: [.atomic, .completeFileProtection])
+                }
+                continuation.resume(returning: made)
             }
         }
 

@@ -53,9 +53,11 @@ final class PaywallViewModel: ObservableObject {
         // and the candle mark were heavier than the sliders beside them, so
         // the row read as three unrelated marks; outlined, they read as a set
         // and the eye goes to the words instead of the icons.
-        Feature(icon: "books.vertical", text: "Every page, every book, kept private."),
+        // Only what's actually paid. Ambience and session length went free
+        // in build 49 — listing them here would sell what everyone has.
+        Feature(icon: "books.vertical", text: "Every page kept open, not only this week's."),
         Feature(icon: "doc.text", text: "Insights that show how you write, year by year."),
-        Feature(icon: "slider.horizontal.3", text: "Customization, ambience, questions, wicks, session length, & more.")
+        Feature(icon: "flame", text: "One relight a week. A missed day won't put the candle out.")
     ]
 
     // MARK: - Dependencies
