@@ -5,6 +5,8 @@ when the change was written, not necessarily released.
 
 ## 2.3 (build 49) — free ritual, paid archive; long-term-use fixes (2026-12-13)
 
+- Pin RevenueCat purchases-ios to 5.109.0: Xcode Cloud archive failed on 5.55.1 ("Ambiguous use of 'init'" in PaywallColor.swift).
+
 ### Changed — the ritual is free
 - Any timer length, ambience, and the in-session ambience/mute controls are free
   for everyone. "This Week" and "Total Pages" stats tiles are free.
