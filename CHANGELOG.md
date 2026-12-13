@@ -3,7 +3,7 @@
 All notable changes to Verg are logged here as they're made. Dates are
 when the change was written, not necessarily released.
 
-## 2.2 build 49 — free ritual, paid archive; long-term-use fixes (2026-12-13)
+## 2.3 (build 49) — free ritual, paid archive; long-term-use fixes (2026-12-13)
 
 ### Changed — the ritual is free
 - Any timer length, ambience, and the in-session ambience/mute controls are free
