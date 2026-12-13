@@ -190,7 +190,7 @@ starts once, and is only stopped when the timer screen really closes.
 
 `bell_start.mp3` was never added to the target. The code now asks for the
 bundled copy of the same audio (`27421__kerri__zenbell_1.mp3`).
-## 2.2 build 49 — free ritual, paid archive; long-term-use fixes (2026-12-13)
+## 2.3 (build 49) — free ritual, paid archive; long-term-use fixes (2026-12-13)
 
 ### Changed — the ritual is free
 - Any timer length, ambience, and the in-session ambience/mute controls are free
