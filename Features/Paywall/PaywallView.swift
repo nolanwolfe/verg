@@ -349,6 +349,15 @@ struct NativePaywallView: View {
     /// at the moment money is on the table.
     private var footer: some View {
         VStack(spacing: Theme.Spacing.xxs) {
+            Text(viewModel.renewalDisclosure)
+                .font(.system(size: 11))
+                .foregroundColor(GoldenPalette.secondaryText)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("paywall.renewalDisclosure")
+
             Text(AppStrings.Paywall.footerAssurance)
                 .font(Theme.Typography.caption)
                 .foregroundColor(GoldenPalette.secondaryText)

@@ -164,6 +164,19 @@ final class PaywallViewModel: ObservableObject {
         }
     }
 
+    /// The auto-renewal terms, right under the button that starts the
+    /// subscription: that it renews, at what price and how often, and how to
+    /// stop it. California's auto-renewal law (Bus. & Prof. Code §17602) and
+    /// App Review 3.1.2 both want this beside the purchase, not only on the
+    /// Terms page.
+    var renewalDisclosure: String {
+        let (price, period) = selectedPlan == .yearly
+            ? (yearlyPrice, "year") : (monthlyPrice, "month")
+        let lead = selectedPlanHasFreeTrial ? "After the trial, renews" : "Renews"
+        return "\(lead) automatically at \(price)/\(period) until cancelled. "
+            + "Cancel anytime in Settings › Apple ID › Subscriptions."
+    }
+
     /// e.g. "Enter the Golden Age — 3 Days Free". Built from the real trial
     /// length reported by StoreKit, never a hardcoded duration; only the
     /// casing is ours, so the button reads as a title rather than a spec.

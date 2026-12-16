@@ -6,6 +6,7 @@ when the change was written, not necessarily released.
 ## 2.3 (build 49) — free ritual, paid archive; long-term-use fixes (2026-12-13)
 
 - Pin RevenueCat purchases-ios to 5.109.0: Xcode Cloud archive failed on 5.55.1 ("Ambiguous use of 'init'" in PaywallColor.swift).
+- Paywall: auto-renewal terms (price, period, how to cancel) shown directly under the purchase button (Cal. auto-renewal law, App Review 3.1.2).
 
 ### Changed — the ritual is free
 - Any timer length, ambience, and the in-session ambience/mute controls are free
