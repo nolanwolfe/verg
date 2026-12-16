@@ -57,7 +57,9 @@ final class PaywallViewModel: ObservableObject {
         // in build 49 — listing them here would sell what everyone has.
         Feature(icon: "books.vertical", text: "Every page kept open, not only this week's."),
         Feature(icon: "doc.text", text: "Insights that show how you write, year by year."),
-        Feature(icon: "flame", text: "One relight a week. A missed day won't put the candle out.")
+        Feature(icon: "flame", text: "One relight a week. A missed day won't put the candle out."),
+        // The eighty built-in questions are free; your own are not.
+        Feature(icon: "text.quote", text: "Your own questions, kept in folders.")
     ]
 
     // MARK: - Dependencies
@@ -68,7 +70,12 @@ final class PaywallViewModel: ObservableObject {
     /// specific locked page. A date formats to "March 14th is still here."
     /// — naming the exact thing the person reached for and confirming
     /// it's safe. Nil falls back to the generic subtitle.
-    var contextSubtitleDate: Date?
+    ///
+    /// Published: it is assigned in the view's `onAppear`, after the first
+    /// render, so a plain property only showed up if something else happened
+    /// to redraw the paywall. CI caught it as a test that passed on one
+    /// simulator and failed on another.
+    @Published var contextSubtitleDate: Date?
 
     var subtitleText: String {
         if let date = contextSubtitleDate {
@@ -238,7 +245,10 @@ final class PaywallViewModel: ObservableObject {
             if success {
                 onSubscribed?()
             } else {
-                errorMessage = "No purchases found to restore."
+                // A thrown restore (offline, store error) also returns false;
+                // telling a paying subscriber they have nothing to restore
+                // when the request never got through is wrong.
+                errorMessage = purchaseService.errorMessage ?? "No purchases found to restore."
                 showError = true
             }
         }

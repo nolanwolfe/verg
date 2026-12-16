@@ -135,6 +135,7 @@ struct PromptSheetView: View {
                     draft = picked
                 })
                 .environmentObject(storageService)
+                .environmentObject(PurchaseService.shared)
             }
             // Resume from whatever the session already has, so reopening
             // shows your current script rather than a blank card.
@@ -191,6 +192,11 @@ struct PromptLibraryView: View {
 
     @State private var showAddPrompt = false
     @State private var showAddFolder = false
+    /// Writing your own questions and folders is The Golden Age; drawing
+    /// from the eighty built-ins is free. Questions written before the
+    /// gate stay readable, selectable and editable.
+    @State private var showPaywall = false
+    @EnvironmentObject private var purchaseService: PurchaseService
     @State private var newFolderName = ""
     /// The script being edited. Presented with `item:` so the row that was
     /// tapped travels with the sheet.
@@ -248,13 +254,21 @@ struct PromptLibraryView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Button {
-                            showAddPrompt = true
+                            if purchaseService.hasPremiumAccess {
+                                showAddPrompt = true
+                            } else {
+                                showPaywall = true
+                            }
                         } label: {
                             Label("New question", systemImage: "plus")
                         }
                         Button {
-                            newFolderName = ""
-                            showAddFolder = true
+                            if purchaseService.hasPremiumAccess {
+                                newFolderName = ""
+                                showAddFolder = true
+                            } else {
+                                showPaywall = true
+                            }
                         } label: {
                             Label("New folder", systemImage: "folder.badge.plus")
                         }
@@ -267,6 +281,10 @@ struct PromptLibraryView: View {
             .sheet(isPresented: $showAddPrompt) {
                 PromptEditorView()
                     .environmentObject(storageService)
+            }
+            .fullScreenCover(isPresented: $showPaywall) {
+                PaywallView()
+                    .environmentObject(purchaseService)
             }
             .sheet(item: $editingPrompt) { prompt in
                 PromptEditorView(editing: prompt)
