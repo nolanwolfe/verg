@@ -3,6 +3,19 @@
 All notable changes to Verg are logged here as they're made. Dates are
 when the change was written, not necessarily released.
 
+## Unreleased
+
+### Security
+- **App lock: wrong guesses now cost time.** Five free tries, then waits of
+  30 seconds, 1, 5 and 15 minutes, and an hour per miss after that — the
+  iPhone passcode's own escalation. Before this a four-digit code could be
+  guessed by trying all 10,000. The count survives force-quitting, is shared
+  by the lock screen and the turn-off sheet, and clears on the right code or
+  Face ID / Touch ID. The journal is never erased for misses. New
+  `AppLockLockoutTests`.
+- `.gitignore` blocks journal photos (`Documents/`), the résumé, preview
+  scratch files and key/certificate/env files, since this repository is public.
+
 ## 2.3 (build 49) — free ritual, paid archive; long-term-use fixes (2026-12-13)
 
 - Pin RevenueCat purchases-ios to 5.109.0: Xcode Cloud archive failed on 5.55.1 ("Ambiguous use of 'init'" in PaywallColor.swift).

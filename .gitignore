@@ -32,3 +32,24 @@ fastlane/test_output
 # site/download/, which would silently exclude the website's download page
 # from the Pages build.
 /download/
+
+# Personal files that live in this folder but must never be published —
+# this repository is public. Real journal photos, the résumé, and scratch
+# previews were sitting untracked here, one `git add .` from going online.
+/Documents/
+/JournalImages/
+*Resume*.md
+*resume*.md
+/frame_preview.html
+/frame_preview_data.txt
+
+# Secrets: keys, certificates and env files never belong in a public repo.
+.env
+.env.*
+*.p8
+*.p12
+*.pem
+*.cer
+*.mobileprovision
+*.xcconfig.local
+GoogleService-Info.plist

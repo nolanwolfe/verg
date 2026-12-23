@@ -78,21 +78,34 @@ struct AppLockScreen: View {
                     .font(Theme.Typography.title2)
                     .foregroundColor(Theme.Colors.primaryText)
 
-                VStack(spacing: Theme.Spacing.sm) {
-                    AppLockCodeField(
-                        style: lock.codeStyle,
-                        placeholder: lock.codeStyle == .fourDigit ? "••••" : "Code",
-                        text: $code,
-                        onSubmit: attemptUnlock
-                    )
-                    .frame(maxWidth: lock.codeStyle == .fourDigit ? 180 : .infinity)
-                    .offset(x: shake)
+                // Ticks once a second so a lockout counts down and the field
+                // comes back on its own when the wait is over.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    let wait = lock.remainingLockout()
+                    VStack(spacing: Theme.Spacing.sm) {
+                        AppLockCodeField(
+                            style: lock.codeStyle,
+                            placeholder: lock.codeStyle == .fourDigit ? "••••" : "Code",
+                            text: $code,
+                            onSubmit: attemptUnlock
+                        )
+                        .frame(maxWidth: lock.codeStyle == .fourDigit ? 180 : .infinity)
+                        .offset(x: shake)
+                        .disabled(wait != nil)
+                        .opacity(wait != nil ? 0.4 : 1)
 
-                    if failed {
-                        Text("Wrong code.")
-                            .font(Theme.Typography.footnote)
-                            .foregroundColor(.red)
-                            .transition(.opacity)
+                        if let wait {
+                            Text(AppLockService.lockoutMessage(wait))
+                                .font(Theme.Typography.footnote)
+                                .foregroundColor(.red)
+                                .multilineTextAlignment(.center)
+                                .accessibilityIdentifier("applock.lockout")
+                        } else if failed {
+                            Text("Wrong code.")
+                                .font(Theme.Typography.footnote)
+                                .foregroundColor(.red)
+                                .transition(.opacity)
+                        }
                     }
                 }
                 .padding(.horizontal, Theme.Spacing.xl)
@@ -331,7 +344,9 @@ struct AppLockConfirmSheet: View {
             lock.disable()
             onFinish(true)
         } else {
-            error = "Wrong code."
+            // Same count as the lock screen: this sheet is a second door to
+            // the same code, so it cannot be a way around the wait.
+            error = lock.remainingLockout().map(AppLockService.lockoutMessage) ?? "Wrong code."
             code = ""
         }
     }

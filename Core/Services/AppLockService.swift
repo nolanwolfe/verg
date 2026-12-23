@@ -65,13 +65,18 @@ final class AppLockService: ObservableObject {
     private let service = "app.verg.lock"
     private let account = "passcode"
     private let styleDefaultsKey = "verg.appLock.codeStyle"
+    private let failuresDefaultsKey = "verg.appLock.failedAttempts"
+    private let lockoutDefaultsKey = "verg.appLock.lockedOutUntil"
 
     private let defaults: UserDefaults
+    /// The clock, injectable so the lockout can be tested without waiting.
+    private let now: () -> Date
 
     // MARK: - Init
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
         self.defaults = defaults
+        self.now = now
         let stored = loadRecord()
         isEnabled = stored != nil
         codeStyle = CodeStyle(rawValue: defaults.string(forKey: styleDefaultsKey) ?? "") ?? .fourDigit
@@ -94,6 +99,7 @@ final class AppLockService: ObservableObject {
         guard save(record) else { return false }
         defaults.set(style.rawValue, forKey: styleDefaultsKey)
         codeStyle = style
+        resetFailures()
         isEnabled = true
         // Setting a code does not lock you out of the screen you set it on.
         isLocked = false
@@ -104,6 +110,7 @@ final class AppLockService: ObservableObject {
     /// having authenticated first — Settings requires the current code.
     func disable() {
         deleteRecord()
+        resetFailures()
         isEnabled = false
         isLocked = false
     }
@@ -111,12 +118,105 @@ final class AppLockService: ObservableObject {
     // MARK: - Unlocking
 
     /// Constant-time-ish comparison against the stored hash.
+    ///
+    /// Every code entry goes through here — the lock screen and the
+    /// confirm-to-disable sheet alike — so this is where wrong guesses are
+    /// counted. During a lockout it refuses without checking the code at
+    /// all, so a right guess made while waiting is no information.
     func verify(_ code: String) -> Bool {
+        guard remainingLockout() == nil else { return false }
         guard let record = loadRecord() else { return false }
         let candidate = Self.hash(code: code, salt: record.salt)
         // Compare the digests, not the codes. Equal-length fixed digests, so
         // there is no length side channel to leak.
-        return candidate == record.hash
+        let matches = candidate == record.hash
+        if matches {
+            resetFailures()
+        } else {
+            recordFailure()
+        }
+        return matches
+    }
+
+    // MARK: - Wrong-guess lockout
+    //
+    // A four-digit code is 10,000 possibilities. With unlimited tries, anyone
+    // holding the phone for an evening could type through them. After five
+    // free tries each further miss makes them wait, the same escalation the
+    // iPhone's own passcode uses: 30 seconds, then 1, 5, 15, and an hour for
+    // every miss after that. That puts all 10,000 out of reach in any
+    // realistic time without ever erasing the journal — erasing would hand
+    // anyone holding the phone a way to destroy it.
+    //
+    // Kept in UserDefaults, so force-quitting the app does not clear it.
+    // Deleting the app clears it, but deleting the app also deletes every
+    // page, which leaves nothing to guess at. Known limit: someone who can
+    // unlock the phone could move its clock forward to shorten a wait. Moving
+    // it back cannot stretch one: the wait is capped at the step's length.
+
+    /// Wrong guesses allowed before the first wait.
+    nonisolated static let freeAttempts = 5
+
+    /// How long to wait after the `failures`-th wrong guess in a row.
+    nonisolated static func lockoutDuration(afterFailures failures: Int) -> TimeInterval {
+        switch failures {
+        case ..<freeAttempts: return 0
+        case freeAttempts:    return 30
+        case freeAttempts + 1: return 60
+        case freeAttempts + 2: return 5 * 60
+        case freeAttempts + 3: return 15 * 60
+        default:              return 60 * 60
+        }
+    }
+
+    /// Wrong guesses in a row since the last right one.
+    var failedAttempts: Int { defaults.integer(forKey: failuresDefaultsKey) }
+
+    /// Seconds left before a code can be tried again, or nil if it can be
+    /// tried now.
+    func remainingLockout() -> TimeInterval? {
+        let stored = defaults.double(forKey: lockoutDefaultsKey)
+        guard stored > 0 else { return nil }
+        let cap = Self.lockoutDuration(afterFailures: failedAttempts)
+        guard cap > 0 else { return nil }
+        var left = Date(timeIntervalSince1970: stored).timeIntervalSince(now())
+        guard left > 0 else { return nil }
+        if left > cap {
+            // The clock went backwards. Restart the step from now rather
+            // than make the owner wait out however far it moved.
+            left = cap
+            defaults.set(now().addingTimeInterval(cap).timeIntervalSince1970,
+                         forKey: lockoutDefaultsKey)
+        }
+        return left
+    }
+
+    /// What the lock screen says during a wait, rounded up so it never
+    /// says "0 seconds".
+    nonisolated static func lockoutMessage(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds.rounded(.up))
+        if total < 60 {
+            return "Too many tries. Try again in \(total) second\(total == 1 ? "" : "s")."
+        }
+        let minutes = Int((Double(total) / 60).rounded(.up))
+        return "Too many tries. Try again in \(minutes) minute\(minutes == 1 ? "" : "s")."
+    }
+
+    private func recordFailure() {
+        let failures = failedAttempts + 1
+        defaults.set(failures, forKey: failuresDefaultsKey)
+        let wait = Self.lockoutDuration(afterFailures: failures)
+        if wait > 0 {
+            defaults.set(now().addingTimeInterval(wait).timeIntervalSince1970,
+                         forKey: lockoutDefaultsKey)
+        }
+        objectWillChange.send()
+    }
+
+    private func resetFailures() {
+        defaults.removeObject(forKey: failuresDefaultsKey)
+        defaults.removeObject(forKey: lockoutDefaultsKey)
+        objectWillChange.send()
     }
 
     /// Verify and, on success, open the gate.
@@ -145,7 +245,11 @@ final class AppLockService: ObservableObject {
                 .deviceOwnerAuthenticationWithBiometrics,
                 localizedReason: "Unlock your journal."
             )
-            if ok { isLocked = false }
+            if ok {
+                // The owner's face or finger: the guesses before it were theirs.
+                resetFailures()
+                isLocked = false
+            }
             return ok
         } catch {
             // Cancelled, or too many failed attempts. The code entry stays.
