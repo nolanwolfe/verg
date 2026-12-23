@@ -13,6 +13,14 @@ when the change was written, not necessarily released.
   by the lock screen and the turn-off sheet, and clears on the right code or
   Face ID / Touch ID. The journal is never erased for misses. New
   `AppLockLockoutTests`.
+- Waits are timed on the phone's uptime, so changing the date in Settings
+  no longer skips one. After a restart the wall clock covers the gap once,
+  clamped so a date set backwards never lengthens a wait.
+- "2 tries left before a wait" / "1 try left" warnings, so the first wait
+  is never a surprise. During a wait the field is replaced by a live
+  countdown (0:28) and comes back focused at zero. Error haptic on each
+  miss; VoiceOver hears the wait in words and is told when it starts. The
+  turn-off sheet shows the same. New UI test walks five misses to a wait.
 - `.gitignore` blocks journal photos (`Documents/`), the résumé, preview
   scratch files and key/certificate/env files, since this repository is public.
 

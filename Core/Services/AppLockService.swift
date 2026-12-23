@@ -66,17 +66,28 @@ final class AppLockService: ObservableObject {
     private let account = "passcode"
     private let styleDefaultsKey = "verg.appLock.codeStyle"
     private let failuresDefaultsKey = "verg.appLock.failedAttempts"
-    private let lockoutDefaultsKey = "verg.appLock.lockedOutUntil"
+    /// When the current wait started, on two clocks — see "Wrong-guess
+    /// lockout" for why both.
+    private let waitStartWallKey = "verg.appLock.waitStartWall"
+    private let waitStartUptimeKey = "verg.appLock.waitStartUptime"
 
     private let defaults: UserDefaults
-    /// The clock, injectable so the lockout can be tested without waiting.
+    /// The clocks, injectable so the lockout can be tested without waiting.
+    /// `now` is the wall clock, which the phone's owner can set; `uptime` is
+    /// time since the phone started, which nobody can.
     private let now: () -> Date
+    private let uptime: () -> TimeInterval
 
     // MARK: - Init
 
-    init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
+    init(
+        defaults: UserDefaults = .standard,
+        now: @escaping () -> Date = Date.init,
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
         self.defaults = defaults
         self.now = now
+        self.uptime = uptime
         let stored = loadRecord()
         isEnabled = stored != nil
         codeStyle = CodeStyle(rawValue: defaults.string(forKey: styleDefaultsKey) ?? "") ?? .fourDigit
@@ -150,9 +161,15 @@ final class AppLockService: ObservableObject {
     //
     // Kept in UserDefaults, so force-quitting the app does not clear it.
     // Deleting the app clears it, but deleting the app also deletes every
-    // page, which leaves nothing to guess at. Known limit: someone who can
-    // unlock the phone could move its clock forward to shorten a wait. Moving
-    // it back cannot stretch one: the wait is capped at the step's length.
+    // page, which leaves nothing to guess at.
+    //
+    // The wait is timed on the phone's uptime, not the wall clock. Anyone
+    // who can unlock the phone can change its date in Settings, and a wait
+    // timed on the date would end the moment they did. Uptime cannot be set.
+    // It does start over when the phone restarts, so after a restart the
+    // wall clock covers the gap once and the rest of the wait goes back on
+    // uptime. Beating a wait then takes a restart and a date change every
+    // time, and a date moved backwards never makes the owner wait longer.
 
     /// Wrong guesses allowed before the first wait.
     nonisolated static let freeAttempts = 5
@@ -160,41 +177,66 @@ final class AppLockService: ObservableObject {
     /// How long to wait after the `failures`-th wrong guess in a row.
     nonisolated static func lockoutDuration(afterFailures failures: Int) -> TimeInterval {
         switch failures {
-        case ..<freeAttempts: return 0
-        case freeAttempts:    return 30
+        case ..<freeAttempts:  return 0
+        case freeAttempts:     return 30
         case freeAttempts + 1: return 60
         case freeAttempts + 2: return 5 * 60
         case freeAttempts + 3: return 15 * 60
-        default:              return 60 * 60
+        default:               return 60 * 60
         }
     }
 
     /// Wrong guesses in a row since the last right one.
     var failedAttempts: Int { defaults.integer(forKey: failuresDefaultsKey) }
 
+    /// Wrong guesses left before the first wait — only once it is close
+    /// (two or one), so the warning means something when it appears.
+    var triesBeforeWait: Int? {
+        let left = Self.freeAttempts - failedAttempts
+        return (1...2).contains(left) ? left : nil
+    }
+
     /// Seconds left before a code can be tried again, or nil if it can be
     /// tried now.
     func remainingLockout() -> TimeInterval? {
-        let stored = defaults.double(forKey: lockoutDefaultsKey)
-        guard stored > 0 else { return nil }
-        let cap = Self.lockoutDuration(afterFailures: failedAttempts)
-        guard cap > 0 else { return nil }
-        var left = Date(timeIntervalSince1970: stored).timeIntervalSince(now())
-        guard left > 0 else { return nil }
-        if left > cap {
-            // The clock went backwards. Restart the step from now rather
-            // than make the owner wait out however far it moved.
-            left = cap
-            defaults.set(now().addingTimeInterval(cap).timeIntervalSince1970,
-                         forKey: lockoutDefaultsKey)
-        }
-        return left
+        let wait = Self.lockoutDuration(afterFailures: failedAttempts)
+        guard wait > 0, defaults.object(forKey: waitStartUptimeKey) != nil else { return nil }
+        let left = wait - elapsedSinceWaitStarted(wait: wait)
+        return left > 0 ? left : nil
     }
 
-    /// What the lock screen says during a wait, rounded up so it never
-    /// says "0 seconds".
+    /// Time since the current wait started, by uptime while the phone has
+    /// stayed on.
+    private func elapsedSinceWaitStarted(wait: TimeInterval) -> TimeInterval {
+        let upNow = uptime()
+        let startUp = defaults.double(forKey: waitStartUptimeKey)
+        if upNow >= startUp {
+            return upNow - startUp
+        }
+        // Restarted since: uptime began again from zero. The wall clock is
+        // the only witness to the gap, clamped so a date set backwards cannot
+        // stretch the wait. Then re-anchor, so from here uptime times it again.
+        let wallNow = now().timeIntervalSince1970
+        let gap = min(max(wallNow - defaults.double(forKey: waitStartWallKey), 0), wait)
+        startWait(wallNow: wallNow - gap, uptimeNow: upNow - gap)
+        return gap
+    }
+
+    private func startWait(wallNow: TimeInterval, uptimeNow: TimeInterval) {
+        defaults.set(wallNow, forKey: waitStartWallKey)
+        defaults.set(uptimeNow, forKey: waitStartUptimeKey)
+    }
+
+    /// The countdown on screen: "0:28", "14:05".
+    nonisolated static func lockoutCountdown(_ seconds: TimeInterval) -> String {
+        let total = max(Int(seconds.rounded(.up)), 1)
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    /// The same wait in words, for VoiceOver — rounded up so it never says
+    /// "0 seconds".
     nonisolated static func lockoutMessage(_ seconds: TimeInterval) -> String {
-        let total = Int(seconds.rounded(.up))
+        let total = max(Int(seconds.rounded(.up)), 1)
         if total < 60 {
             return "Too many tries. Try again in \(total) second\(total == 1 ? "" : "s")."
         }
@@ -205,17 +247,16 @@ final class AppLockService: ObservableObject {
     private func recordFailure() {
         let failures = failedAttempts + 1
         defaults.set(failures, forKey: failuresDefaultsKey)
-        let wait = Self.lockoutDuration(afterFailures: failures)
-        if wait > 0 {
-            defaults.set(now().addingTimeInterval(wait).timeIntervalSince1970,
-                         forKey: lockoutDefaultsKey)
+        if Self.lockoutDuration(afterFailures: failures) > 0 {
+            startWait(wallNow: now().timeIntervalSince1970, uptimeNow: uptime())
         }
         objectWillChange.send()
     }
 
     private func resetFailures() {
         defaults.removeObject(forKey: failuresDefaultsKey)
-        defaults.removeObject(forKey: lockoutDefaultsKey)
+        defaults.removeObject(forKey: waitStartWallKey)
+        defaults.removeObject(forKey: waitStartUptimeKey)
         objectWillChange.send()
     }
 

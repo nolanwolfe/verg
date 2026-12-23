@@ -947,4 +947,47 @@ final class VergUIFlowTests: XCTestCase {
                       "A wrong code let the app through")
         shoot(app, "lock-wrong-code")
     }
+
+    /// Guessing is what the lockout exists to stop: a warning as the fifth
+    /// miss approaches, then the field is taken away and a wait counts down.
+    func testFiveWrongCodesStartAWait() {
+        let app = launch(appearance: "light")
+        open(app, tab: "settings")
+
+        let toggle = app.switches["settings.toggle.Lock App"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+
+        let field = app.secureTextFields["applock.codeField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText("1357")
+        settle()
+        let confirm = app.secureTextFields["applock.codeField"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap(); confirm.typeText("1357")
+        settle()
+
+        XCUIDevice.shared.press(.home)
+        settle()
+        app.activate()
+
+        for attempt in 1...5 {
+            let entry = app.secureTextFields["applock.codeField"]
+            XCTAssertTrue(entry.waitForExistence(timeout: 10), "No code field on try \(attempt)")
+            entry.tap(); entry.typeText("0000")
+            settle()
+            if attempt == 4 {
+                XCTAssertTrue(app.staticTexts["Wrong code. 1 try left before a wait."].exists,
+                              "No warning before the first wait")
+                shoot(app, "lock-one-try-left")
+            }
+        }
+
+        let notice = app.descendants(matching: .any)["applock.lockout"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), "Five wrong codes did not start a wait")
+        XCTAssertFalse(app.secureTextFields["applock.codeField"].exists,
+                       "The code field is still there to guess in during a wait")
+        XCTAssertTrue(app.staticTexts["Verg is locked"].exists)
+        shoot(app, "lock-wait")
+    }
 }

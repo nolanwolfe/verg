@@ -61,6 +61,8 @@ struct AppLockScreen: View {
     @State private var code: String = ""
     @State private var failed: Bool = false
     @State private var shake: CGFloat = 0
+    /// Bumped on every miss; drives the error haptic.
+    @State private var misses = 0
     /// Guards against re-prompting on every re-render while a scan is up.
     @State private var biometricsAttempted = false
 
@@ -78,33 +80,31 @@ struct AppLockScreen: View {
                     .font(Theme.Typography.title2)
                     .foregroundColor(Theme.Colors.primaryText)
 
-                // Ticks once a second so a lockout counts down and the field
-                // comes back on its own when the wait is over.
+                // Ticks once a second so a wait counts down. The field is
+                // taken away for the wait rather than greyed out, so when it
+                // comes back it appears fresh and takes focus by itself —
+                // the keyboard is simply there again at zero.
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    let wait = lock.remainingLockout()
                     VStack(spacing: Theme.Spacing.sm) {
-                        AppLockCodeField(
-                            style: lock.codeStyle,
-                            placeholder: lock.codeStyle == .fourDigit ? "••••" : "Code",
-                            text: $code,
-                            onSubmit: attemptUnlock
-                        )
-                        .frame(maxWidth: lock.codeStyle == .fourDigit ? 180 : .infinity)
-                        .offset(x: shake)
-                        .disabled(wait != nil)
-                        .opacity(wait != nil ? 0.4 : 1)
+                        if let wait = lock.remainingLockout() {
+                            AppLockWaitNotice(seconds: wait)
+                        } else {
+                            AppLockCodeField(
+                                style: lock.codeStyle,
+                                placeholder: lock.codeStyle == .fourDigit ? "••••" : "Code",
+                                text: $code,
+                                onSubmit: attemptUnlock
+                            )
+                            .frame(maxWidth: lock.codeStyle == .fourDigit ? 180 : .infinity)
+                            .offset(x: shake)
 
-                        if let wait {
-                            Text(AppLockService.lockoutMessage(wait))
-                                .font(Theme.Typography.footnote)
-                                .foregroundColor(.red)
-                                .multilineTextAlignment(.center)
-                                .accessibilityIdentifier("applock.lockout")
-                        } else if failed {
-                            Text("Wrong code.")
-                                .font(Theme.Typography.footnote)
-                                .foregroundColor(.red)
-                                .transition(.opacity)
+                            if failed {
+                                Text(AppLockWaitNotice.missMessage(lock))
+                                    .font(Theme.Typography.footnote)
+                                    .foregroundColor(.red)
+                                    .multilineTextAlignment(.center)
+                                    .transition(.opacity)
+                            }
                         }
                     }
                 }
@@ -126,6 +126,7 @@ struct AppLockScreen: View {
                 Spacer()
             }
         }
+        .sensoryFeedback(.error, trigger: misses)
         .task {
             guard !biometricsAttempted else { return }
             biometricsAttempted = true
@@ -156,8 +157,48 @@ struct AppLockScreen: View {
                 shake = 0
             }
             withAnimation { failed = true }
+            misses += 1
             code = ""
+            AppLockWaitNotice.announceIfWaiting(lock)
         }
+    }
+}
+
+// MARK: - Wait Notice
+
+/// What shows in place of the code field while a wait runs, shared by the
+/// lock screen and the turn-off sheet.
+struct AppLockWaitNotice: View {
+    let seconds: TimeInterval
+
+    var body: some View {
+        VStack(spacing: Theme.Spacing.xxs) {
+            Text("Too many tries.")
+            Text("Try again in \(AppLockService.lockoutCountdown(seconds))")
+                .monospacedDigit()
+        }
+        .font(Theme.Typography.footnote)
+        .foregroundColor(.red)
+        .multilineTextAlignment(.center)
+        // One element, read in words: "4:32" spoken aloud is not a time.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AppLockService.lockoutMessage(seconds))
+        .accessibilityIdentifier("applock.lockout")
+    }
+
+    /// The line under the field after a miss. Warns once a wait is close, so
+    /// the first one is never a surprise.
+    @MainActor
+    static func missMessage(_ lock: AppLockService) -> String {
+        guard let left = lock.triesBeforeWait else { return "Wrong code." }
+        return "Wrong code. \(left) \(left == 1 ? "try" : "tries") left before a wait."
+    }
+
+    /// The field VoiceOver was on just vanished; say why.
+    @MainActor
+    static func announceIfWaiting(_ lock: AppLockService) {
+        guard let wait = lock.remainingLockout() else { return }
+        AccessibilityNotification.Announcement(AppLockService.lockoutMessage(wait)).post()
     }
 }
 
@@ -296,6 +337,7 @@ struct AppLockConfirmSheet: View {
 
     @State private var code: String = ""
     @State private var error: String?
+    @State private var misses = 0
 
     var body: some View {
         NavigationView {
@@ -308,18 +350,29 @@ struct AppLockConfirmSheet: View {
                         .foregroundColor(Theme.Colors.primaryText)
                         .multilineTextAlignment(.center)
 
-                    AppLockCodeField(
-                        style: lock.codeStyle,
-                        placeholder: lock.codeStyle == .fourDigit ? "••••" : "Code",
-                        text: $code,
-                        onSubmit: attempt
-                    )
-                    .frame(maxWidth: lock.codeStyle == .fourDigit ? 180 : .infinity)
+                    // Same wait as the lock screen: this sheet is a second
+                    // door to the same code, so it cannot be a way around it.
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        VStack(spacing: Theme.Spacing.lg) {
+                            if let wait = lock.remainingLockout() {
+                                AppLockWaitNotice(seconds: wait)
+                            } else {
+                                AppLockCodeField(
+                                    style: lock.codeStyle,
+                                    placeholder: lock.codeStyle == .fourDigit ? "••••" : "Code",
+                                    text: $code,
+                                    onSubmit: attempt
+                                )
+                                .frame(maxWidth: lock.codeStyle == .fourDigit ? 180 : .infinity)
 
-                    if let error {
-                        Text(error)
-                            .font(Theme.Typography.footnote)
-                            .foregroundColor(.red)
+                                if let error {
+                                    Text(error)
+                                        .font(Theme.Typography.footnote)
+                                        .foregroundColor(.red)
+                                        .multilineTextAlignment(.center)
+                                }
+                            }
+                        }
                     }
 
                     Spacer()
@@ -336,6 +389,7 @@ struct AppLockConfirmSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .sensoryFeedback(.error, trigger: misses)
     }
 
     private func attempt() {
@@ -344,10 +398,10 @@ struct AppLockConfirmSheet: View {
             lock.disable()
             onFinish(true)
         } else {
-            // Same count as the lock screen: this sheet is a second door to
-            // the same code, so it cannot be a way around the wait.
-            error = lock.remainingLockout().map(AppLockService.lockoutMessage) ?? "Wrong code."
+            error = AppLockWaitNotice.missMessage(lock)
+            misses += 1
             code = ""
+            AppLockWaitNotice.announceIfWaiting(lock)
         }
     }
 }
