@@ -88,22 +88,28 @@ struct AppLockScreen: View {
                     .frame(maxWidth: lock.codeStyle == .fourDigit ? 180 : .infinity)
                     .offset(x: shake)
 
-                    // Ticks once a second so the wait counts down and the
-                    // message clears itself when entry reopens.
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        if let remaining = lock.lockoutRemaining(at: context.date) {
-                            Text(AppLockLockoutText.message(remaining: remaining,
-                                                            biometryLabel: lock.biometryLabel))
-                                .font(Theme.Typography.footnote)
-                                .foregroundColor(.red)
-                                .multilineTextAlignment(.center)
-                                .accessibilityIdentifier("applock.lockoutMessage")
-                        } else if failed {
-                            Text("Wrong code.")
-                                .font(Theme.Typography.footnote)
-                                .foregroundColor(.red)
-                                .transition(.opacity)
+                    // The countdown is the only thing that needs a clock, so
+                    // only it lives in a TimelineView. "Wrong code." used to
+                    // sit in the same TimelineView and was redrawn on the
+                    // timeline's one-second schedule rather than when
+                    // `failed` changed: the UI test caught it missing about
+                    // half the time.
+                    if let until = lock.lockedOutUntil, until > Date() {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            if let remaining = lock.lockoutRemaining(at: context.date) {
+                                Text(AppLockLockoutText.message(remaining: remaining,
+                                                                biometryLabel: lock.biometryLabel))
+                                    .font(Theme.Typography.footnote)
+                                    .foregroundColor(.red)
+                                    .multilineTextAlignment(.center)
+                                    .accessibilityIdentifier("applock.lockoutMessage")
+                            }
                         }
+                    } else if failed {
+                        Text("Wrong code.")
+                            .font(Theme.Typography.footnote)
+                            .foregroundColor(.red)
+                            .transition(.opacity)
                     }
                 }
                 .padding(.horizontal, Theme.Spacing.xl)
