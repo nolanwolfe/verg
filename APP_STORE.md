@@ -104,9 +104,9 @@ Verg guides the ritual and keeps the record. The writing is yours.
 
 FREE, AND THE GOLDEN AGE
 
-Writing is free, always. Save as many pages as you like, and your last seven days stay open to read.
+Writing is free, always. Any session length, all eleven ambient tracks, the eighty questions. Save as many pages as you like, and your last seven days stay open to read.
 
-The Golden Age opens the whole archive, every stat, the questions, ambient sound, custom session lengths, and one relight a week when a day gets away from you.
+The Golden Age opens the whole archive, full insights, your own questions kept in folders, and one relight a week when a day gets away from you.
 
 Light the candle tonight, and write one page.
 
@@ -117,20 +117,26 @@ Privacy: https://verg.app/privacy
 
 ---
 
-## What's New in This Version — 1441 / 4000
+## What's New in This Version (2.3) — 1083 / 4000
 
 ```
-Verg opens light, and follows your phone if you would rather. Ambient sound while you write, eleven tracks. Five, ten or fifteen minutes, or a length of your own. Five more when the bell comes too soon. Pinch to zoom any page, swipe down to close. A faster journal, however many pages you have. New onboarding, ending in the honest arithmetic of a year at your pace.
+The ritual is free now. Any session length, all eleven ambient tracks, and the sound controls while you write, for everyone.
 
-The Archive is new — a tab holding the whole record of your writing: this year and every year before it, your finished books, and the numbers underneath. Time reclaimed, total pages, longest run. A year of history at a glance, one square a day, deeper gold where you wrote more. A missed day means the candle went out. You light it again.
+After a page, Verg offers a reminder at the same time tomorrow. Reminders skip the days you have already written.
 
-The journal locks now. Four digits or a code of your own, opened by Face ID or Touch ID where the phone has it. Settings, then App, then Lock App. The code itself is never stored.
+Share the session, not the page. A card with the minutes you wrote and your days lit, sized for a story. Your handwriting stays on the phone.
 
-The Oracle has eighty questions to write toward when the page is blank. Swipe to draw another, then Select Guidance to commit to it. Write your own, keep them in folders, change them whenever. Or take no question at all.
+On this day: when there is a page from a year or a month ago, it waits at the top of your journal.
 
-Finish a journal and it becomes a book on the shelf, with twenty-one cover colors and a line to remember it by.
+A relight now carries the candle through the next page. Deleting today's page steps the count back one day instead of putting the candle out. Total pages always match the journal.
 
-Writing and saving pages is free, always, with no account. Your last seven days stay open. The Golden Age opens the whole archive, the stats, the questions, ambient sound, custom session lengths, and a weekly relight.
+Ambience plays when the phone is on silent, and choosing a new track stops the last one. The start bell is Verg's own again.
+
+The journal lock pauses after repeated wrong codes. Face ID still opens it.
+
+Verg opens to your journal.
+
+The Golden Age opens every page past your last seven days, full insights, your own questions kept in folders, and one relight a week. Writing, saving and the eighty questions stay free.
 ```
 
 ---
@@ -229,7 +235,10 @@ over:** 80 built-in scripts (`WritingPrompt.builtInTexts`), 21 cover colours
 5/10/15-minute presets plus custom, a 7-day free window
 (`SessionGatingService.freeArchiveWindowDays`), one relight per rolling 7 days
 (`CandleRelight`), $5.00/month and $60.00/year with 3 days free
-(`VergProducts.storekit`).
+(`VergProducts.storekit`). The paid list matches the paywall's four lines
+(`PaywallViewModel.features`): archive, insights, relights, your own
+questions. Everything in the ritual (length, ambience, the built-in
+questions) is free since build 49.
 
 **The prices come from the StoreKit configuration, which is not the store.**
 `VergProducts.storekit` is what the simulator reads; App Store Connect holds

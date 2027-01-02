@@ -224,4 +224,22 @@ final class CandleRelightTests: XCTestCase {
         XCTAssertFalse(result.candleWentOut)
         XCTAssertEqual(result.daysLit, 5)
     }
+
+    // MARK: - Re-evaluation
+
+    /// Re-evaluating the same gap (every Home appear, every launch) must not
+    /// append the same relit day again.
+    func testReevaluatingSameGap_DoesNotDuplicateRelitDate() {
+        let first = CandleRelight.evaluate(
+            lastSessionDate: date(2026, 1, 10), daysLit: 5, relitDates: [],
+            isPremium: true, today: date(2026, 1, 12), calendar: utc
+        )
+        let second = CandleRelight.evaluate(
+            lastSessionDate: date(2026, 1, 10), daysLit: first.daysLit, relitDates: first.relitDates,
+            isPremium: true, today: date(2026, 1, 12), calendar: utc
+        )
+        XCTAssertEqual(second.relitDates.count, 1)
+        XCTAssertEqual(second.daysLit, 5)
+        XCTAssertFalse(second.candleWentOut)
+    }
 }

@@ -43,10 +43,14 @@ final class VergUIFlowTests: XCTestCase {
         seeded: Bool = false,
         onboarding: Bool = false,
         large: Bool = false,
-        textSize: String? = nil
+        textSize: String? = nil,
+        premium: Bool = false
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-VergUITest", "-VergAppearance", appearance]
+        // Writing your own questions is a Golden Age feature; tests that
+        // create them run as a subscriber. DEBUG-only flag, see StorageService.
+        if premium { app.launchArguments.append("-VergPremium") }
         if seeded { app.launchArguments.append("-VergSeedData") }
         if onboarding { app.launchArguments.append("-VergOnboarding") }
         if large { app.launchArguments.append("-VergSeedLarge") }
@@ -55,6 +59,17 @@ final class VergUIFlowTests: XCTestCase {
         }
         app.launch()
         return app
+    }
+
+    /// Tap a navigation-bar button inside a sheet at its centre.
+    ///
+    /// `tap()` first asks accessibility to scroll the element into view, and
+    /// for toolbar buttons in a sheet that request fails with
+    /// kAXErrorCannotComplete on CI simulators, although the button is on
+    /// screen and tappable. A coordinate tap skips that step and still
+    /// fails the test if nothing is there to respond.
+    private func tapToolbarButton(_ element: XCUIElement) {
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func shoot(_ app: XCUIApplication, _ name: String) {
@@ -204,7 +219,7 @@ final class VergUIFlowTests: XCTestCase {
     /// Write a script, then change it. Editing did not exist at all until
     /// 2.2, so this covers the path end to end.
     func testWriteThenEditAScript() {
-        let app = launch(appearance: "light")
+        let app = launch(appearance: "light", premium: true)
         open(app, tab: "settings")
 
         let oracle = app.buttons["settings.The Oracle"]
@@ -213,7 +228,7 @@ final class VergUIFlowTests: XCTestCase {
 
         // New script
         let add = app.buttons["Add"].exists ? app.buttons["Add"] : app.buttons.matching(identifier: "plus").firstMatch
-        if add.waitForExistence(timeout: 3) { add.tap() }
+        if add.waitForExistence(timeout: 3) { tapToolbarButton(add) }
         let newScript = app.buttons["New question"]
         if newScript.waitForExistence(timeout: 3) { newScript.tap() }
 
@@ -249,13 +264,13 @@ final class VergUIFlowTests: XCTestCase {
     /// open it for editing. The whole row was one button that opened the
     /// editor, so selecting a script you had written was impossible.
     func testPickingYourOwnScriptSelectsItRatherThanEditingIt() {
-        let app = launch(appearance: "light")
+        let app = launch(appearance: "light", premium: true)
 
         // Write one first — the built-ins are not listed here.
         open(app, tab: "settings")
         app.buttons["settings.The Oracle"].tap()
         let add = app.buttons["Add"].exists ? app.buttons["Add"] : app.buttons.matching(identifier: "plus").firstMatch
-        if add.waitForExistence(timeout: 3) { add.tap() }
+        if add.waitForExistence(timeout: 3) { tapToolbarButton(add) }
         if app.buttons["New question"].waitForExistence(timeout: 3) { app.buttons["New question"].tap() }
         let field = app.textFields.firstMatch
         guard field.waitForExistence(timeout: 5) else { return XCTFail("No script editor") }
@@ -289,7 +304,45 @@ final class VergUIFlowTests: XCTestCase {
                       "A question of your own did not register as Your question")
     }
 
+    // MARK: - Launch
+
+    /// The app opens on the journal, not the Write tab.
+    func testLaunchOpensOnYourJournal() {
+        let app = launch(appearance: "light", seeded: true)
+        XCTAssertTrue(app.staticTexts["Your Journal"].waitForExistence(timeout: 10),
+                      "The app did not open on Your Journal")
+        shoot(app, "launch-journal")
+    }
+
     // MARK: - The Oracle sheet
+
+    /// Drawing from the built-in questions is free (the Oracle tests below
+    /// run as a free writer); writing your own is The Golden Age. Asking for
+    /// a new question of their own shows a free writer the offer instead.
+    func testOwnQuestionsAreGoldenAgeForFreeWriters() {
+        let app = launch(appearance: "light")
+        open(app, tab: "settings")
+
+        let oracle = app.buttons["settings.The Oracle"]
+        XCTAssertTrue(oracle.waitForExistence(timeout: 5), "Settings has no Oracle row")
+        oracle.tap()
+
+        let add = app.buttons["Add"].exists ? app.buttons["Add"] : app.buttons.matching(identifier: "plus").firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "Your questions has no add button")
+        tapToolbarButton(add)
+        let newQuestion = app.buttons["New question"]
+        XCTAssertTrue(newQuestion.waitForExistence(timeout: 3), "The add menu has no New question")
+        newQuestion.tap()
+
+        let cta = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Enter The Golden Age'")
+        ).firstMatch
+        XCTAssertTrue(cta.waitForExistence(timeout: 5),
+                      "A free writer was not shown The Golden Age for a question of their own")
+        XCTAssertFalse(app.textFields.firstMatch.exists,
+                       "The question editor opened for a free writer")
+        shoot(app, "own-question-paywall")
+    }
 
     func testOracleSheetOpensFromWrite() {
         let app = launch(appearance: "light")
@@ -538,7 +591,7 @@ final class VergUIFlowTests: XCTestCase {
             ? app.buttons["ellipsis.circle"]
             : app.navigationBars.buttons.firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "Book detail has no overflow menu")
-        menu.tap()
+        tapToolbarButton(menu)
         settle(0.6)
 
         let rename = app.buttons["Rename & Color"]
@@ -938,7 +991,11 @@ final class VergUIFlowTests: XCTestCase {
         entry.tap(); entry.typeText("9999")
         settle()
 
-        XCTAssertTrue(app.staticTexts["Wrong code."].exists,
+        // Waited for, not checked once: the line is inserted with an animated
+        // opacity transition, and a single `.exists` straight after the
+        // fourth digit raced it on a slow CI runner while the gate itself
+        // held (the "Verg is locked" check below passed in that run).
+        XCTAssertTrue(app.staticTexts["Wrong code."].waitForExistence(timeout: 3),
                       "A wrong code was not rejected")
         // Still locked is the invariant. Not `staticTexts["Settings"]` —
         // that matches the tab bar's own button label, so it is present

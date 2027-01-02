@@ -88,7 +88,24 @@ struct AppLockScreen: View {
                     .frame(maxWidth: lock.codeStyle == .fourDigit ? 180 : .infinity)
                     .offset(x: shake)
 
-                    if failed {
+                    // The countdown is the only thing that needs a clock, so
+                    // only it lives in a TimelineView. "Wrong code." used to
+                    // sit in the same TimelineView and was redrawn on the
+                    // timeline's one-second schedule rather than when
+                    // `failed` changed: the UI test caught it missing about
+                    // half the time.
+                    if let until = lock.lockedOutUntil, until > Date() {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            if let remaining = lock.lockoutRemaining(at: context.date) {
+                                Text(AppLockLockoutText.message(remaining: remaining,
+                                                                biometryLabel: lock.biometryLabel))
+                                    .font(Theme.Typography.footnote)
+                                    .foregroundColor(.red)
+                                    .multilineTextAlignment(.center)
+                                    .accessibilityIdentifier("applock.lockoutMessage")
+                            }
+                        }
+                    } else if failed {
                         Text("Wrong code.")
                             .font(Theme.Typography.footnote)
                             .foregroundColor(.red)
@@ -114,6 +131,9 @@ struct AppLockScreen: View {
             }
         }
         .task {
+            // Pick up a lockout left over from before a relaunch, and settle
+            // a fail-closed launch if the Keychain can answer now.
+            lock.resyncWithKeychain()
             guard !biometricsAttempted else { return }
             biometricsAttempted = true
             await runBiometrics()
@@ -331,8 +351,26 @@ struct AppLockConfirmSheet: View {
             lock.disable()
             onFinish(true)
         } else {
-            error = "Wrong code."
+            if let remaining = lock.lockoutRemaining() {
+                error = AppLockLockoutText.message(remaining: remaining, biometryLabel: nil)
+            } else {
+                error = "Wrong code."
+            }
             code = ""
         }
+    }
+}
+
+// MARK: - Lockout Copy
+
+/// The wording for a wrong-code lockout, shared by the lock screen and the
+/// confirm sheet.
+enum AppLockLockoutText {
+    static func message(remaining: TimeInterval, biometryLabel: String?) -> String {
+        let total = max(1, Int(remaining.rounded(.up)))
+        let wait = String(format: "%d:%02d", total / 60, total % 60)
+        let base = "Too many wrong codes. Try again in \(wait)."
+        guard let biometryLabel else { return base }
+        return base + " \(biometryLabel) still works."
     }
 }
