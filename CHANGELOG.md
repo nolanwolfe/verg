@@ -3,7 +3,13 @@
 All notable changes to Verg are logged here as they're made. Dates are
 when the change was written, not necessarily released.
 
-## [Unreleased] — after build 49 (audit fixes, CI, growth features)
+## 2.3 (build 50) — audit fixes, growth features, CI
+
+The `/ontheverg` page still has its old wording in this build, on purpose.
+Merging that change publishes it at once, and the code only works from this
+build on. The new copy goes live once 2.3 (50) is on the App Store:
+"Thirty days of The Golden Age, free. Here's your code." and "Redeem in Verg
+under Settings → Redeem Access Code. One per phone."
 
 ### Fixed — Xcode Cloud archive failed inside RevenueCat
 
